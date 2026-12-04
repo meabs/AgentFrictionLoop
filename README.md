@@ -279,7 +279,7 @@ What you still need to do:
 - **`CLAUDE.md`.** Claude Code reads `CLAUDE.md`, not `AGENTS.md`; the installer adds an `@AGENTS.md` import. Codex and Cursor read `AGENTS.md` directly.
 - **Keep the launcher path as written.** If a clone has not run the installer, the command is not found; tell new contributors to run it.
 - **Reference your docs from `AGENTS.md`.** The report compares the paths it links to against the files agents actually opened.
-- **Expect a new "epoch" when guidance changes.** Edits to `AGENTS.md`, `CLAUDE.md`, `service.yaml` or anything under `.claude/skills/` or `.agents/skills/` change the guidance digest, which before/after comparisons use.
+- **Expect a new "epoch" when guidance changes.** Edits to `AGENTS.md`, `CLAUDE.md`, `service.yaml`, anything under `.claude/skills/` or `.agents/skills/`, or an [OKF](https://github.com/open-knowledge-format/open-knowledge-format) bundle change the guidance digest, which before/after comparisons use. A bundle is found by its root `index.md`, whose frontmatter declares `okf_version`, wherever it sits (`knowledge/`, `okf/` or another folder), as the OKF specification defines a bundle root.
 - **Tell agents to name both sources** for `conflicting-knowledge`, and which one they trusted. Agents are poor at spotting contradictions unprompted, so expect fewer of these notes than the true number.
 
 ## The weekly review

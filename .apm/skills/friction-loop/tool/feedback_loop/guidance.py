@@ -15,6 +15,49 @@ GUIDANCE_PREFIXES = (
     "docs/ard/",
 )
 GUIDANCE_FILES = {"AGENTS.md", "CLAUDE.md", "service.yaml", "service.yml"}
+_OKF_VERSION = re.compile(rb"^okf_version\s*:", re.M)
+
+
+def declares_okf(head: bytes) -> bool:
+    """True when an index.md starts with frontmatter that declares okf_version.
+
+    OKF v0.3 (sections 2 and 8.1): a bundle-root index.md with frontmatter marks
+    the bundle root when the bundle is a subdirectory of a larger repository.
+    The specification does not fix the directory name.
+    """
+    text = head[3:] if head.startswith(b"\xef\xbb\xbf") else head
+    if not text.startswith(b"---"):
+        return False
+    end = re.search(rb"^---[ \t]*$", text[3:], re.M)
+    if end is None:
+        return False
+    return bool(_OKF_VERSION.search(text[3:3 + end.start()]))
+
+
+def okf_roots(index_heads: dict[str, bytes]) -> tuple[str, ...]:
+    """Bundle roots ("" for the repository root) from index.md paths and their first bytes."""
+    roots = set()
+    for path, head in index_heads.items():
+        if (path == "index.md" or path.endswith("/index.md")) and declares_okf(head):
+            roots.add(path[: -len("index.md")].rstrip("/"))
+    return tuple(sorted(roots))
+
+
+def is_okf_path(path: str, roots: tuple[str, ...] = ()) -> bool:
+    """True for a file inside an OKF bundle: okf/ (the original convention) or a detected root."""
+    if path == "okf" or path.startswith("okf/"):
+        return True
+    for root in roots:
+        if root == "":
+            if path.endswith(".md"):
+                return True
+        elif path.startswith(root + "/"):
+            return True
+    return False
+
+
+def is_guidance_path(path: str, roots: tuple[str, ...] = ()) -> bool:
+    return path in GUIDANCE_FILES or path.startswith(GUIDANCE_PREFIXES) or is_okf_path(path, roots)
 
 
 @dataclass(frozen=True)
@@ -22,6 +65,7 @@ class Tree:
     files: tuple[str, ...]
     blob_shas: dict[str, str]
     blobs: dict[str, bytes]
+    okf_roots: tuple[str, ...] = ()
 
 
 def _is_skill(path: str) -> bool:
@@ -33,7 +77,7 @@ def inspect(tree: Tree, changed_paths: set[str]) -> dict:
     agents = "AGENTS.md" in paths
     claude = "CLAUDE.md" in paths
     service = "service.yaml" in paths or "service.yml" in paths
-    okf = any(p == "okf" or p.startswith("okf/") for p in paths)
+    okf = any(is_okf_path(p, tree.okf_roots) for p in paths)
     adr = any(p.startswith("docs/adr/") or p.startswith("docs/ard/") for p in paths)
     api_schema = any(
         (p.startswith(("api/", "schemas/", "openapi/")) and p.lower().endswith((".json", ".yaml", ".yml")))
@@ -44,14 +88,10 @@ def inspect(tree: Tree, changed_paths: set[str]) -> dict:
     relevant = {
         p for p in changed_paths
         if p.endswith((".md", ".yaml", ".yml", ".json"))
-        or p in GUIDANCE_FILES
-        or p.startswith(GUIDANCE_PREFIXES)
+        or is_guidance_path(p, tree.okf_roots)
     }
     digest_items = []
-    digest_paths = [
-        p for p in paths
-        if p in GUIDANCE_FILES or p.startswith(GUIDANCE_PREFIXES)
-    ]
+    digest_paths = [p for p in paths if is_guidance_path(p, tree.okf_roots)]
     for path in sorted(digest_paths):
         digest_items.append(path.encode() + b"\0" + tree.blob_shas[path].encode())
 

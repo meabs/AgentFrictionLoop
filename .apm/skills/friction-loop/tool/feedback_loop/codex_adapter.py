@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import unquote, urlparse
 
+from .guidance import is_guidance_path
+from .record import okf_roots_at
+
 
 _SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{1,24}$")
 _COMMAND_KINDS = ("pytest", "alembic", "git", "search", "read", "ls", "package", "build_or_lint", "other")
@@ -344,6 +347,11 @@ def _exit_is_failure(tokens: list[str], exit_code: int) -> bool:
     return True
 
 
+def _guidance_opened(opened: list[str], repo: Path) -> list[str]:
+    roots = okf_roots_at(repo)
+    return sorted(path for path in set(opened) if is_guidance_path(path, roots))
+
+
 def _pricing(insights: Path) -> dict[str, float] | None:
     try:
         data = json.loads((insights / "config/pricing.json").read_text(encoding="utf-8"))
@@ -547,7 +555,7 @@ def _analyse_real(
         "files_opened": sorted(set(opened)),
         "file_read_counts": {path: count for path, count in sorted(read_counts.items()) if count > 1},
         "skills_loaded": sorted({path.split("/")[2] for path in opened if path.startswith((".agents/skills/", ".claude/skills/")) and path.endswith("/SKILL.md")}),
-        "guidance_files_opened": sorted(path for path in set(opened) if path == "AGENTS.md" or path == "CLAUDE.md" or path in {"service.yaml", "service.yml"} or path.startswith(("okf/", ".agents/skills/", ".claude/skills/", "docs/adr/", "docs/ard/"))),
+        "guidance_files_opened": _guidance_opened(opened, repo),
         "search_count": command_kinds["search"],
         "repeated_searches": repeated_searches,
         "discovery_steps_before_first_edit": discovery,
@@ -700,7 +708,7 @@ def _analyse(events: Iterable[dict[str, Any]], repo: Path, meta: dict[str, Any],
         "files_opened": sorted(set(opened)),
         "file_read_counts": {path: count for path, count in sorted(read_counts.items()) if count > 1},
         "skills_loaded": sorted({path.split("/")[2] for path in opened if path.startswith((".agents/skills/", ".claude/skills/")) and path.endswith("/SKILL.md")}),
-        "guidance_files_opened": sorted(path for path in set(opened) if path == "AGENTS.md" or path == "CLAUDE.md" or path in {"service.yaml", "service.yml"} or path.startswith(("okf/", ".agents/skills/", ".claude/skills/", "docs/adr/", "docs/ard/"))),
+        "guidance_files_opened": _guidance_opened(opened, repo),
         "search_count": command_kinds["search"],
         "repeated_searches": repeated_searches,
         "discovery_steps_before_first_edit": 0,
