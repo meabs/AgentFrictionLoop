@@ -130,6 +130,7 @@ def build_entries(records: list[dict[str, Any]], concepts: list[Concept], existi
     seen = {(m.group(1), m.group(2)) for m in _TOKEN.finditer(existing)}
     # The skill derives open/settled on read (followups.py status); only a hand-written "(done ...)" is ruled out here.
     open_ids = set(re.findall(r"\*\*(F\d{2,3})\*\*(?! \(done)", existing))
+    all_ids = {f"F{m.group(1)}" for m in _ID.finditer(existing)}
     numbers = [int(m.group(1)) for m in _ID.finditer(existing)]
     next_number = max(numbers, default=0) + 1
     groups: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -139,6 +140,10 @@ def build_entries(records: list[dict[str, Any]], concepts: list[Concept], existi
                 continue
             token = (record["record_id"], _note_key(item))
             if token in seen:
+                continue
+            logged = re.search(r"\(follow-up (F\d{2,3})\)", str(item.get("text", "")))
+            if logged and logged.group(1) in all_ids:
+                seen.add(token)  # the agent logged this gap on the spot with followups.py add
                 continue
             seen.add(token)
             text = _one_line(item.get("text", ""))

@@ -29,10 +29,11 @@ FRICTION_PROPOSALS = {
     "task-context": "Improve how tasks are briefed: acceptance criteria, constraints and inputs are missing before the agent starts. This is usually fixed in the issue or prompt template, outside the repository.",
     "execution-environment": "Fix the tooling or document the prerequisite and its order (migrate, install, build, generate) as one runnable block.",
     "verification": "Improve tests or test infrastructure so a change can be shown correct: a fast targeted command, stable fixtures, a clear pass signal.",
+    "code-defect": "Agents report a defect in the code itself. File it as a bug; this is not a documentation fix.",
     "conflicting-knowledge": "Correct provenance or authority: update or remove the document that contradicts the implementation, and mark which source wins.",
 }
 # Origins that name a fix outside the repository's docs; reported but not turned into a docs recommendation.
-NO_DOC_RECOMMENDATION = {"environment", "task-context"}
+NO_DOC_RECOMMENDATION = {"environment", "task-context", "code-defect"}
 
 
 def _friction_key(item: dict[str, Any]) -> str | None:

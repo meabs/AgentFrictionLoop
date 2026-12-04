@@ -79,3 +79,11 @@ def test_cli_finds_the_bundle(tmp_path, monkeypatch, capsys):
     empty.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=empty, check=True)
     assert review.main(["--insights", str(tmp_path / "ins"), "okf-followups", "--repo", str(empty)]) == 1
+
+
+def test_note_already_logged_on_the_spot_is_not_added_again(tmp_path: Path):
+    root = repo(tmp_path)
+    notes = [record("c@1", "task-context", "Retry count undecided; logged it (follow-up F05)"),
+             record("d@1", "task-context", "Retry count undecided, F05 still open, guessed 3")]
+    _, entries = okf_followups.write(root, "knowledge", notes)
+    assert len(entries) == 1 and "Related: F05." in entries[0] and "logged it" not in entries[0]
