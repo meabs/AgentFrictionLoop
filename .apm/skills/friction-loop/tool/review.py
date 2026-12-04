@@ -12,7 +12,8 @@ import subprocess
 import tempfile
 
 from feedback_loop.report import facts_json, render_report, validate_report
-from feedback_loop.record import actor_from_email
+from feedback_loop import okf_followups
+from feedback_loop.record import actor_from_email, okf_roots_at
 from feedback_loop.review_core import build_facts, load_records, write_ledger
 from feedback_loop.store import actor_salt
 
@@ -73,6 +74,25 @@ def _mine(insights: Path, email: str) -> int:
     return 0
 
 
+def _okf_followups(insights: Path, args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve()
+    bundles = [args.bundle.strip("/")] if args.bundle else list(okf_roots_at(repo))
+    if not bundles:
+        print("no OKF bundle found (no index.md declaring okf_version); pass --bundle")
+        return 1
+    if len(bundles) > 1 and args.out:
+        print("several bundles found; pass --bundle with --out")
+        return 1
+    records, invalid, _ = load_records(insights, getattr(args, "since", None), getattr(args, "until", None))
+    for bundle in bundles:
+        path, entries = okf_followups.write(repo, bundle, records, origins=args.origin or okf_followups.KNOWLEDGE_ORIGINS, dry_run=args.dry_run, out=Path(args.out) if args.out else None)
+        for entry in entries:
+            print(entry)
+        verb = "would add" if args.dry_run else "added"
+        print(f"{verb} {len(entries)} follow-up(s) to {path} (review and commit){f'; {invalid} invalid record(s) skipped' if invalid else ''}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--insights", required=True)
@@ -103,6 +123,12 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--pr-ref", default="")
         command.add_argument("--note", default="")
     implement.set_defaults(status="implemented")
+    followups = sub.add_parser("okf-followups", help="append knowledge friction notes to the OKF bundle's follow-ups file, for the next interview")
+    followups.add_argument("--repo", default=".", help="repository working tree (default: current directory)")
+    followups.add_argument("--bundle", help="bundle folder relative to the repository (default: found by its root index.md declaring okf_version)")
+    followups.add_argument("--origin", action="append", choices=("repository-discovery", "task-context", "execution-environment", "verification", "conflicting-knowledge"), help="origins to turn into questions (repeatable; default: conflicting-knowledge and task-context)")
+    followups.add_argument("--out", help="follow-ups file (default: <bundle folder name>-followups.md at the repository root)")
+    followups.add_argument("--dry-run", action="store_true", help="print the entries without writing")
     args = parser.parse_args(argv)
     insights = Path(args.insights)
     if args.command == "mine":
@@ -110,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in {"ledger-add", "ledger-implement"}:
         write_ledger(insights, _entry(args), args.id if args.command == "ledger-implement" else None)
         return 0
+    if args.command == "okf-followups":
+        return _okf_followups(insights, args)
     if args.command not in {None, "report"}:
         parser.error("unknown command")
     today = dt.date.today().isoformat()
