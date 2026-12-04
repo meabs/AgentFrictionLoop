@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     followups = sub.add_parser("okf-followups", help="append knowledge friction notes to the OKF bundle's follow-ups file, for the next interview")
     followups.add_argument("--repo", default=".", help="repository working tree (default: current directory)")
     followups.add_argument("--bundle", help="bundle folder relative to the repository (default: found by its root index.md declaring okf_version)")
-    followups.add_argument("--origin", action="append", choices=("repository-discovery", "task-context", "execution-environment", "verification", "conflicting-knowledge"), help="origins to turn into questions (repeatable; default: conflicting-knowledge and task-context)")
+    followups.add_argument("--origin", action="append", choices=("repository-discovery", "task-context", "execution-environment", "verification", "conflicting-knowledge", "code-defect"), help="origins to turn into questions (repeatable; default: conflicting-knowledge and task-context)")
     followups.add_argument("--out", help="follow-ups file (default: <bundle folder name>-followups.md at the repository root)")
     followups.add_argument("--dry-run", action="store_true", help="print the entries without writing")
     args = parser.parse_args(argv)

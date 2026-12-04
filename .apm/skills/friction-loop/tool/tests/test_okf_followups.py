@@ -42,6 +42,7 @@ def test_entries_group_rank_and_skip_setup(tmp_path):
     assert retry.startswith("* **F06** (open) - `src/parcels/carrier.py#CarrierClient.create_label`.")
     assert "2 agents had to guess" in retry and "Concept: carrier/retry.md." in retry and "Related: F05." in retry
     assert "old.md" not in retry  # deprecated concepts are skipped
+    assert retry.count("\n  * Q: What should an agent changing `src/parcels/carrier.py#CarrierClient.create_label` have known") == 2  # one checkable question per distinct note
     assert owner.startswith("* **F07** (open) - `src/parcels/migrate.py`.") and "disagrees with another source" in owner and "Concept: carrier/owner.md." in owner
     text = path.read_text(encoding="utf-8")
     assert text.startswith(EXISTING) and text.count("fbl:") == 3
@@ -78,3 +79,11 @@ def test_cli_finds_the_bundle(tmp_path, monkeypatch, capsys):
     empty.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=empty, check=True)
     assert review.main(["--insights", str(tmp_path / "ins"), "okf-followups", "--repo", str(empty)]) == 1
+
+
+def test_note_already_logged_on_the_spot_is_not_added_again(tmp_path: Path):
+    root = repo(tmp_path)
+    notes = [record("c@1", "task-context", "Retry count undecided; logged it (follow-up F05)"),
+             record("d@1", "task-context", "Retry count undecided, F05 still open, guessed 3")]
+    _, entries = okf_followups.write(root, "knowledge", notes)
+    assert len(entries) == 1 and "Related: F05." in entries[0] and "logged it" not in entries[0]

@@ -76,6 +76,21 @@ def friction(args: argparse.Namespace) -> int:
     category = args.category if args.category in CATEGORIES else (origins.DEFAULT_CATEGORY[origin] if origin and not args.category else "other")
     events.friction_event(cwd=os.getcwd(), category=category, text=text, env=dict(os.environ), origin=origin)
     print(f"friction recorded: {origin + ' / ' if origin else ''}{category}")
+    if origin:
+        followups, has_script = None, False
+        try:
+            from feedback_loop.record import okf_roots_at
+            top = _git(Path.cwd(), "rev-parse", "--show-toplevel")
+            if top:
+                roots = okf_roots_at(top)
+                if roots:
+                    followups = f"{Path(roots[0]).name or 'knowledge'}-followups.md"
+                    has_script = (Path(top) / "scripts" / "followups.py").is_file()
+        except Exception:
+            pass
+        step = origins.next_step(origin, followups, has_script)
+        if step:
+            print(step)
     return 0
 
 
