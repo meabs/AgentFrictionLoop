@@ -10,7 +10,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from .guidance import Tree, inspect
+from .guidance import Tree, inspect, is_guidance_path, okf_roots
 
 
 class GitError(RuntimeError):
@@ -39,7 +39,46 @@ def _tree(repo: Path, commit: str) -> Tree:
     blobs = {}
     if "AGENTS.md" in blob_shas:
         blobs["AGENTS.md"] = _git(repo, "show", f"{commit}:AGENTS.md")
-    return Tree(files, blob_shas, blobs)
+    return Tree(files, blob_shas, blobs, _okf_roots(repo, blob_shas))
+
+
+def _okf_roots(repo: Path, blob_shas: dict[str, str]) -> tuple[str, ...]:
+    """Find OKF bundle roots: directories whose index.md frontmatter declares okf_version."""
+    indexes = [path for path in blob_shas if path == "index.md" or path.endswith("/index.md")]
+    if not indexes:
+        return ()
+    request = "".join(blob_shas[path] + "\n" for path in indexes).encode()
+    result = subprocess.run(["git", "cat-file", "--batch"], cwd=repo, input=request, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        return ()
+    heads: dict[str, bytes] = {}
+    data, offset = result.stdout, 0
+    for path in indexes:
+        newline = data.find(b"\n", offset)
+        if newline < 0:
+            break
+        header = data[offset:newline].split()
+        offset = newline + 1
+        if len(header) != 3 or header[1] != b"blob":
+            continue
+        size = int(header[2])
+        heads[path] = data[offset:offset + min(size, 4096)]
+        offset += size + 1
+    return okf_roots(heads)
+
+
+def okf_roots_at(repo: str | os.PathLike[str], commit: str = "HEAD") -> tuple[str, ...]:
+    """OKF bundle roots in a commit, or () when the tree cannot be read."""
+    try:
+        raw = _git(Path(repo), "ls-tree", "-r", "-z", "--format=%(objectname)%x09%(path)", commit)
+    except (GitError, OSError):
+        return ()
+    blob_shas = {}
+    for entry in raw.decode("utf-8", errors="surrogateescape").split("\0"):
+        if entry:
+            sha, path = entry.split("\t", 1)
+            blob_shas[path] = sha
+    return _okf_roots(Path(repo), blob_shas)
 
 
 def _changed(repo: Path, commit: str) -> list[dict[str, str]]:
@@ -64,10 +103,10 @@ def _changed(repo: Path, commit: str) -> list[dict[str, str]]:
     return result
 
 
-def _category(path: str) -> str:
+def _category(path: str, roots: tuple[str, ...] = ()) -> str:
     lower = path.lower()
     name = Path(path).name.lower()
-    if name in {"agents.md", "claude.md", "service.yaml", "service.yml"} or lower.startswith(("okf/", ".agents/skills/", ".claude/skills/", "docs/adr/", "docs/ard/")):
+    if name in {"agents.md", "claude.md", "service.yaml", "service.yml"} or lower.startswith(("okf/", ".agents/skills/", ".claude/skills/", "docs/adr/", "docs/ard/")) or is_guidance_path(path, roots):
         return "guidance"
     if "/test" in lower or lower.startswith(("test/", "tests/")) or name.startswith("test_") or name.endswith("_test.py"):
         return "tests"
@@ -80,7 +119,7 @@ def _category(path: str) -> str:
     return "other"
 
 
-def _stats(repo: Path, commit: str, changed: list[dict[str, str]]) -> dict:
+def _stats(repo: Path, commit: str, changed: list[dict[str, str]], roots: tuple[str, ...] = ()) -> dict:
     raw = _git(repo, "diff-tree", "--root", "--no-commit-id", "--numstat", "-M", "-r", commit).decode("utf-8", errors="surrogateescape")
     insertions = deletions = 0
     for line in raw.splitlines():
@@ -93,7 +132,7 @@ def _stats(repo: Path, commit: str, changed: list[dict[str, str]]) -> dict:
                 pass
     categories = {name: 0 for name in ("source", "tests", "docs", "config", "guidance", "other")}
     for item in changed:
-        categories[_category(item["path"])] += 1
+        categories[_category(item["path"], roots)] += 1
     return {"files": len(changed), "insertions": insertions, "deletions": deletions, "by_category": categories}
 
 
@@ -133,7 +172,7 @@ def build_record(repo: str | os.PathLike[str], commit_ref: str = "HEAD", domain:
     changed = _changed(root, commit)
     tree = _tree(root, commit)
     guidance, documentation = inspect(tree, {item["path"] for item in changed})
-    stats = _stats(root, commit, changed)
+    stats = _stats(root, commit, changed, tree.okf_roots)
     observations = []
     cats = stats["by_category"]
     if cats["source"] and not cats["tests"]:
