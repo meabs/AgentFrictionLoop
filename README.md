@@ -24,6 +24,7 @@ Agents (Claude Code, Codex, Cursor, GitHub Copilot) lose time to the same few th
 - [fbl-doctor](#fbl-doctor-find-the-gaps-before-an-agent-does)
 - [Configuring AGENTS.md](#configuring-agentsmd)
 - [The weekly review](#the-weekly-review)
+- [Feeding an OKF interview](#feeding-an-okf-interview)
 - [Privacy](#privacy)
 - [Install as an APM package](#install-as-an-apm-package)
 - [Harnesses](#harnesses)
@@ -288,6 +289,16 @@ Copy `fbl-weekly.yml` from `.apm/skills/friction-loop/tool/templates/` (also ins
 
 Set the repository variable `FBL_ISSUE_NOTES` to `true` to add the agents' note text to the issue body (the report on the branch never contains note text). A finding becomes a recommendation only when enough records and more than one person back it. Smaller ones are labelled "Not established", so one agent's bad day does not become advice.
 
+## Feeding an OKF interview
+
+If the repository has an [OKF](https://github.com/open-knowledge-format/open-knowledge-format) bundle written by the [okf-interview skill](https://github.com/meabs/okf-skill), the notes that point at knowledge only an engineer holds can become questions for its next interview:
+
+```sh
+python3 review.py --insights <insights> okf-followups --repo . [--dry-run]
+```
+
+It finds the bundle by its root `index.md` (or `--bundle knowledge`), takes the `conflicting-knowledge` and `task-context` notes (`--origin` to change that), matches each to the concepts anchored on the files the agent changed, and ranks them by the words they share with the note. Notes about the same gap become one entry, appended to the follow-ups file next to the bundle (`knowledge/` → `knowledge-followups.md`) in the skill's format, with `Related:` when the note names an open follow-up. Setup and verification notes stay in the report: a script fixes those, not an interview. Each entry names its notes as `fbl:<record>/<note>`, so running it again adds nothing twice. It only writes the file in the working tree, for a person to review and commit, because the entries quote what agents wrote. The skill's update mode reads that file first.
+
 ## Privacy
 
 Records hold changed-path names, line counts, a digest of the guidance files, the friction notes, and a pseudonymous actor id (the first 12 hex characters of an HMAC of the lowercased author email, keyed with a salt stored on the insights branch). They never hold prompts, transcripts, file contents, commit messages, author names or emails. The pseudonym lets the report count distinct people; it is not anonymous, because anyone with the salt can test a guess. Reports show actor counts and shares, never ids. Details: [TRANSPARENCY.md](.apm/skills/friction-loop/tool/docs/TRANSPARENCY.md).
@@ -389,6 +400,7 @@ Windows differences: file locking uses `msvcrt` instead of `fcntl`; git runs wit
 | `analyse-change.py --repo R --commit SHA --insights I` | Builds one record (the hook calls this) |
 | `review.py --insights I report` | Builds the review report |
 | `review.py --insights I mine --author-email E` | Prints only your own records |
+| `review.py --insights I okf-followups --repo R` | Appends knowledge notes to the OKF bundle's follow-ups file |
 | `weekly.py --insights I [--push]` | Report plus issue body, as the workflow runs it |
 
 ## Limits
