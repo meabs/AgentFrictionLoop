@@ -80,3 +80,20 @@ def test_launcher_records_a_note_for_the_detected_session(tmp_path: Path):
     assert result.returncode == 0
     note = events(path)[0]
     assert note["text"] == "needs migration first" and note["harness"] == "codex" and note["session"]["id"] == "thread-1"
+
+
+def test_friction_sorts_each_note_and_prints_next_step(tmp_path: Path):
+    path = repo(tmp_path); install(path)
+    run = lambda origin: subprocess.run([sys.executable, str(ROOT / "boundary.py"), "friction", "--origin", origin, "note"], cwd=path, capture_output=True, text=True)
+    setup = run("execution-environment")
+    assert setup.returncode == 0 and "sorted as setup" in setup.stdout and "its own small PR" in setup.stdout
+    bug = run("code-defect")
+    assert bug.returncode == 0 and "sorted as code" in bug.stdout and events(path)[-1]["origin"] == "code-defect"
+    plain = run("task-context")
+    assert "sorted as knowledge" in plain.stdout and "OKF bundle" not in plain.stdout
+    (path / "knowledge").mkdir()
+    (path / "knowledge" / "index.md").write_text('---\nokf_version: "0.3"\n---\n')
+    (path / "scripts").mkdir(); (path / "scripts" / "followups.py").write_text("")
+    subprocess.run(["git", "add", "-A"], cwd=path, check=True); subprocess.run(["git", "commit", "-qm", "bundle"], cwd=path, check=True)
+    okf = run("conflicting-knowledge")
+    assert "python3 scripts/followups.py add knowledge-followups.md" in okf.stdout and "(follow-up Fnn)" in okf.stdout

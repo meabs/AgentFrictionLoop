@@ -264,6 +264,9 @@ Pick the origin by asking "where did the problem start?":
 - execution-environment: a prerequisite, migration, tool or service was missing or had to run in a certain order.
 - verification: you could not run, or did not trust, the checks for your change (no documented test command, tests that need a prerequisite, flaky or missing fixtures, a suite too slow to run). Name the command that failed or was missing, even if you finished the task.
 - conflicting-knowledge: two sources disagreed, or a doc contradicted the code. Say which one you trusted.
+- code-defect: the code itself is wrong (a bug you found, not a gap in the docs).
+
+The command sorts the note and prints the next step. Setup (execution-environment, verification, repository-discovery): propose the smallest script or AGENTS.md fix that would have saved you this, as its own small PR on a separate branch if you can open PRs, otherwise as a diff in your summary. Missing knowledge (task-context, conflicting-knowledge): only a person can answer it; if the repository has an OKF bundle, log the question in its follow-ups file and end the note with (follow-up Fnn). Code defect: describe it in your summary and fix it only if it is inside the task.
 
 If `./.fbl/bin/fbl-friction` does not exist (cloud agents and CI have no launcher), add trailer lines to your commit message instead, one per note:
 
@@ -297,7 +300,7 @@ If the repository has an [OKF](https://github.com/open-knowledge-format/open-kno
 python3 review.py --insights <insights> okf-followups --repo . [--dry-run]
 ```
 
-It finds the bundle by its root `index.md` (or `--bundle knowledge`), takes the `conflicting-knowledge` and `task-context` notes (`--origin` to change that), matches each to the concepts anchored on the files the agent changed, and ranks them by the words they share with the note. Notes about the same gap become one entry, appended to the follow-ups file next to the bundle (`knowledge/` → `knowledge-followups.md`) in the skill's format, with `Related:` when the note names an open follow-up. Setup and verification notes stay in the report: a script fixes those, not an interview. Each entry names its notes as `fbl:<record>/<note>`, so running it again adds nothing twice. It only writes the file in the working tree, for a person to review and commit, because the entries quote what agents wrote. The skill's update mode reads that file first.
+It finds the bundle by its root `index.md` (or `--bundle knowledge`), takes the `conflicting-knowledge` and `task-context` notes (`--origin` to change that), matches each to the concepts anchored on the files the agent changed, and ranks them by the words they share with the note. Notes about the same gap become one entry, appended to the follow-ups file next to the bundle (`knowledge/` → `knowledge-followups.md`) in the skill's format, with `Related:` when the note names an open follow-up. Setup and verification notes stay in the report: a script fixes those, not an interview. Each entry names its notes as `fbl:<record>/<note>`, so running it again adds nothing twice. Each entry also gets a `Q:` line per distinct note: the skill's `followups.py status` re-runs those questions against the bundle on every read, so an entry settles by itself once a concept answers it (an agent judges each candidate, and a person confirms hard rules), and goes back to open if that concept later changes. It only writes the file in the working tree, for a person to review and commit, because the entries quote what agents wrote. The skill's update mode reads that file first and rewrites each `Q:` as a precise question before the interview.
 
 ## Privacy
 

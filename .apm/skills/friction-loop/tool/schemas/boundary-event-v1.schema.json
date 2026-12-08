@@ -19,7 +19,7 @@
     "signature": {"type": "string", "maxLength": 60},
     "cwd_rel": {"type": "string", "pattern": "^(|[^/].*)$"},
     "category": {"enum": ["setup", "test-order", "missing-doc", "unclear-instruction", "environment", "tooling", "other"]},
-    "origin": {"enum": ["repository-discovery", "task-context", "execution-environment", "verification", "conflicting-knowledge"]},
+    "origin": {"enum": ["repository-discovery", "task-context", "execution-environment", "verification", "conflicting-knowledge", "code-defect"]},
     "text": {"type": "string", "maxLength": 240, "pattern": "^[^\\x00-\\x1f\\x7f]*$"}
   },
   "allOf": [

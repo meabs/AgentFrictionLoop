@@ -128,7 +128,9 @@ def build_entries(records: list[dict[str, Any]], concepts: list[Concept], existi
     """One entry per (origin, concept) group, so several agents tripping on the same gap make one question."""
     origins = set(origins)
     seen = {(m.group(1), m.group(2)) for m in _TOKEN.finditer(existing)}
-    open_ids = set(re.findall(r"\*\*(F\d{2,3})\*\* \(open\)", existing))
+    # The skill derives open/settled on read (followups.py status); only a hand-written "(done ...)" is ruled out here.
+    open_ids = set(re.findall(r"\*\*(F\d{2,3})\*\*(?! \(done)", existing))
+    all_ids = {f"F{m.group(1)}" for m in _ID.finditer(existing)}
     numbers = [int(m.group(1)) for m in _ID.finditer(existing)]
     next_number = max(numbers, default=0) + 1
     groups: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -138,6 +140,10 @@ def build_entries(records: list[dict[str, Any]], concepts: list[Concept], existi
                 continue
             token = (record["record_id"], _note_key(item))
             if token in seen:
+                continue
+            logged = re.search(r"\(follow-up (F\d{2,3})\)", str(item.get("text", "")))
+            if logged and logged.group(1) in all_ids:
+                seen.add(token)  # the agent logged this gap on the spot with followups.py add
                 continue
             seen.add(token)
             text = _one_line(item.get("text", ""))
@@ -163,7 +169,10 @@ def build_entries(records: list[dict[str, Any]], concepts: list[Concept], existi
             ask = "Agents changing this had to guess what the note describes. What is the right answer, who decides it, and should it become a rule?"
         related = f" Related: {', '.join(sorted(group['related']))}." if group["related"] else ""
         concept = ", ".join(c.path for c in group["concepts"]) if group["concepts"] else "none yet"
-        entries.append(f"* **F{next_number:02d}** (open) - `{group['where']}`. Why it matters: {why}. Ask: \"{ask}\" Concept: {concept}.{related} Source: friction notes {' '.join(group['tokens'])}")
+        # One checkable question per distinct note, so the skill's followups.py can tell when a concept answers it.
+        # The note is the agent's own words; the interview rewrites it as a precise question before asking.
+        questions = "".join(f"\n  * Q: What should an agent changing `{group['where']}` have known instead of guessing this: \"{text}\"?" for text in dict.fromkeys(group["texts"]))
+        entries.append(f"* **F{next_number:02d}** (open) - `{group['where']}`. Why it matters: {why}. Ask: \"{ask}\" Concept: {concept}.{related} Source: friction notes {' '.join(group['tokens'])}{questions}")
         next_number += 1
     return entries
 
