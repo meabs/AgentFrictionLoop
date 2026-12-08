@@ -164,9 +164,9 @@ def test_install_writes_local_hook_configs_and_keeps_existing_settings(tmp_path:
     assert [e["matcher"] for e in claude["hooks"]["PostToolUse"]] == ["Edit", "Bash"]
     assert "boundary.py" in claude["hooks"]["PostToolUseFailure"][0]["hooks"][0]["command"]
     cursor = json.loads((path / ".cursor/hooks.json").read_text())
-    assert set(cursor["hooks"]) == {"postToolUse", "postToolUseFailure"} and cursor["version"] == 1
+    assert set(cursor["hooks"]) == {"postToolUse", "postToolUseFailure", "stop"} and cursor["version"] == 1
     copilot = json.loads((path / ".github/hooks/fbl-commands.json").read_text())
-    assert set(copilot["hooks"]) == {"postToolUse", "postToolUseFailure"} and "powershell" in copilot["hooks"]["postToolUse"][0]
+    assert set(copilot["hooks"]) == {"postToolUse", "postToolUseFailure", "agentStop"} and "powershell" in copilot["hooks"]["postToolUse"][0]
     status = subprocess.run(["git", "status", "--porcelain"], cwd=path, capture_output=True, text=True).stdout
     assert "settings.local.json" not in status and "hooks.json" not in status and "fbl-commands" not in status
     before = (path / ".claude/settings.local.json").read_text()

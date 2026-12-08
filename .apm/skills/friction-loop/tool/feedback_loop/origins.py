@@ -37,8 +37,7 @@ NEXT_STEP = {
               "otherwise put the proposed diff in your summary."),
     "knowledge": ("only a person can answer this. {okf}"
                   "Say in your summary what you assumed instead."),
-    "code": "describe the bug in your summary (where, what goes wrong, how you found it) so a person can file it; "
-            "fix it only if it is inside the task.",
+    "code": "describe the bug in your summary (where, what goes wrong, how you found it) so a person can file it.",
 }
 
 

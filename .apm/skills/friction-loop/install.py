@@ -21,7 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOL = HERE / "tool"
-ITEMS = ["boundary.py", "doctor.py", "insights_sync.py", "analyse-change.py", "review.py", "weekly.py", "feedback_loop", "hooks", "schemas", "templates", "docs"]
+ITEMS = ["boundary.py", "doctor.py", "insights_sync.py", "analyse-change.py", "review.py", "weekly.py", "stop_check.py", "feedback_loop", "hooks", "schemas", "templates", "docs"]
 
 
 def default_home() -> Path:
@@ -41,7 +41,7 @@ MARK = " command --harness "  # identifies hook entries this tool wrote
 
 def _ours(entry: object) -> bool:
     text = json.dumps(entry)
-    return "boundary.py" in text and MARK in text
+    return ("boundary.py" in text and MARK in text) or "stop_check.py" in text
 
 
 def _tracked(repo: Path, rel: str) -> bool:
@@ -88,7 +88,7 @@ def _strip(config: dict) -> dict:
     return config
 
 
-def command_capture(repo: Path, home: Path, wanted: set[str]) -> list[str]:
+def command_capture(repo: Path, home: Path, wanted: set[str], stop_hook: bool = True) -> list[str]:
     """Write per-clone hook configs that feed shell-command results to `boundary.py command`. Local files, excluded from git."""
     python, script = Path(sys.executable).as_posix(), (home / "boundary.py").as_posix()
     done: list[str] = []
@@ -97,12 +97,17 @@ def command_capture(repo: Path, home: Path, wanted: set[str]) -> list[str]:
     def cmd(label: str) -> str:
         return f'"{python}" "{script}"{MARK}{label}'
 
+    def stop(label: str) -> str:  # ask once per session for notes: agents rarely file them unprompted
+        return f'"{python}" "{(home / "stop_check.py").as_posix()}" --harness {label}'
+
     if "claude" in wanted:
         rel = ".claude/settings.local.json"
         config = _load(repo / rel)
         entry = {"matcher": "Bash", "hooks": [{"type": "command", "command": cmd("claude-code"), "timeout": 10}]}
         _merge(config, "PostToolUse", entry)
         _merge(config, "PostToolUseFailure", entry)
+        if stop_hook:
+            _merge(config, "Stop", {"hooks": [{"type": "command", "command": stop("claude-code"), "timeout": 10}]})
         _write(repo / rel, config); targets.append(rel); done.append(rel)
     if "cursor" in wanted:
         rel = ".cursor/hooks.json"
@@ -115,18 +120,31 @@ def command_capture(repo: Path, home: Path, wanted: set[str]) -> list[str]:
             # afterShellExecution fires for successes and failures alike with no exit code (verified live), so it is not used.
             _merge(config, "postToolUse", entry)
             _merge(config, "postToolUseFailure", entry)
+            if stop_hook:  # loop_limit 1: Cursor sends the follow-up at most once
+                _merge(config, "stop", {"command": stop("cursor"), "loop_limit": 1})
             _write(repo / rel, config); targets.append(rel); done.append(rel)
     if "copilot" in wanted:
         rel = ".github/hooks/fbl-commands.json"
         entry = {"type": "command", "bash": cmd("copilot"), "powershell": "& " + cmd("copilot"), "timeoutSec": 10}
-        _write(repo / rel, {"version": 1, "hooks": {"postToolUse": [entry], "postToolUseFailure": [entry]}})
+        hooks = {"postToolUse": [entry], "postToolUseFailure": [entry]}
+        if stop_hook:
+            hooks["agentStop"] = [{"type": "command", "bash": stop("copilot"), "powershell": "& " + stop("copilot"), "timeoutSec": 10}]
+        _write(repo / rel, {"version": 1, "hooks": hooks})
         targets.append(rel); done.append(rel)
+    if "codex" in wanted and stop_hook:
+        rel = ".codex/hooks.json"
+        if _tracked(repo, rel):
+            print(f"{rel} is tracked by git; not modified. Add `{stop('codex')}` as a Stop hook yourself.")
+        else:
+            config = _load(repo / rel)
+            _merge(config, "Stop", {"hooks": [{"type": "command", "command": stop("codex"), "timeout": 10}]})
+            _write(repo / rel, config); targets.append(rel); done.append(rel)
     _exclude(repo, targets)
     return done
 
 
 def remove_command_capture(repo: Path) -> None:
-    for rel, own_file in ((".claude/settings.local.json", False), (".cursor/hooks.json", False), (".github/hooks/fbl-commands.json", True)):
+    for rel, own_file in ((".claude/settings.local.json", False), (".cursor/hooks.json", False), (".github/hooks/fbl-commands.json", True), (".codex/hooks.json", False)):
         path = repo / rel
         if not path.exists():
             continue
@@ -169,12 +187,13 @@ def main() -> int:
     ap.add_argument("--publish", action="store_true", help="push the insights branch to the remote")
     ap.add_argument("--no-agents-md", action="store_true")
     ap.add_argument("--no-command-capture", action="store_true", help="do not write the shell-command hooks for Claude Code, Cursor and Copilot")
+    ap.add_argument("--no-stop-hook", action="store_true", help="do not add the end-of-task hook (Claude Code, Codex, Copilot, Cursor) that asks once per session for friction notes")
     ap.add_argument("--uninstall", action="store_true", help="remove this repository's hooks, launcher and insights worktree (keeps the fbl-insights branch and the instruction files)")
-    ap.add_argument("--harness", default="claude,copilot,cursor", help="extra instruction files to write besides AGENTS.md (Codex reads AGENTS.md): any of claude, copilot, cursor, or none")
+    ap.add_argument("--harness", default="claude,codex,copilot,cursor", help="agent harnesses to set up besides AGENTS.md: any of claude, codex, copilot, cursor, or none (codex reads AGENTS.md, so it gets only the end-of-task hook)")
     args = ap.parse_args()
 
     wanted = {h.strip() for h in args.harness.split(",") if h.strip()} - {"none"}
-    unknown = wanted - {"claude", "copilot", "cursor"}
+    unknown = wanted - {"claude", "codex", "copilot", "cursor"}
     if unknown:
         sys.exit("unknown --harness: " + ", ".join(sorted(unknown)))
     if not shutil.which("git"):
@@ -248,9 +267,15 @@ def main() -> int:
     if "cursor" in wanted:
         append_block(repo / ".cursor" / "rules" / "friction-reporting.mdc", block, "---\ndescription: Report friction notes before finishing a task\nalwaysApply: true\n---\n\n")
     if not args.no_command_capture:
-        captured = command_capture(repo, home, wanted)
+        captured = command_capture(repo, home, wanted, stop_hook=not args.no_stop_hook)
         if captured:
             print("wrote shell-command capture to: " + ", ".join(captured) + " (local only, excluded from git)")
+            if not args.no_stop_hook:
+                print("added an end-of-task hook that asks once per session for friction notes")
+                if "claude" in wanted:
+                    print("note: `claude -p` loads it only with --settings .claude/settings.local.json")
+                if "codex" in wanted:
+                    print("note: Codex runs a new project hook only after you trust it: open codex here and run /hooks")
         if "copilot" in wanted:
             print("note: the Copilot CLI only runs a repository's hooks in folders you have trusted; open the folder in copilot once and accept the trust prompt")
     if written:
