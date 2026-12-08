@@ -105,10 +105,10 @@ Each note has an **origin**: where the problem started, which decides who can fi
 | Hooks | Writes `post-commit` and `pre-push`; updates hooks it wrote earlier, stops rather than overwrite one it did not write, refuses if `core.hooksPath` is set | `.git/hooks/` |
 | Publish (optional) | Commits the shared actor salt and schema, pushes the branch | the remote |
 | Command capture | Writes hook configs that send each shell command's result to `boundary.py command`: `.claude/settings.local.json`, `.cursor/hooks.json`, `.github/hooks/fbl-commands.json`. Existing settings are merged, tracked files are left alone, and all three are excluded from git | project root |
-| Stop hook (Claude Code) | Adds a `Stop` hook to `.claude/settings.local.json` running `stop_check.py`: once per session, after the agent edited files or ran a command without filing a note, it asks for friction notes before finishing. Agents rarely file them unprompted (0 of 9 runs in one test until a Stop hook asked). Skip with `--no-stop-hook`; `claude -p` loads it only with `--settings .claude/settings.local.json` | project root |
+| End-of-task hook | Runs `stop_check.py` when the agent finishes: Claude Code `Stop` in `.claude/settings.local.json`, Codex `Stop` in `.codex/hooks.json`, Copilot `agentStop` in `.github/hooks/fbl-commands.json`, Cursor `stop` (with `loop_limit: 1`) in `.cursor/hooks.json`. Once per session, after the agent changed something (read from the transcript, or `git status` where there is none) without filing a note, it asks for friction notes before finishing. Agents rarely file them unprompted (0 of 9 runs in one test until a Stop hook asked). Skip with `--no-stop-hook`. `claude -p` loads the Claude hook only with `--settings .claude/settings.local.json`; Codex runs a new project hook only after it is trusted (`/hooks`) | project root |
 | Instructions | Appends the friction block to `AGENTS.md`, `.github/copilot-instructions.md` and `.cursor/rules/friction-reporting.mdc`, and adds `@AGENTS.md` to `CLAUDE.md`. Skips any file that already has a `## Friction reporting` heading; everything is left uncommitted | project root |
 
-Options: `--no-command-capture` (skip the shell-command hooks), `--uninstall` (see below), `--repo` (default `.`), `--harness` (extra instruction files: `claude`, `copilot`, `cursor`, or `none`; default all three), `--domain` (team label stored with each record), `--adapter boundary|codex|boundary,codex|none` (`codex` also reads local Codex session files for token and cost figures), `--home` (tool location), `--publish`, `--no-agents-md`.
+Options: `--no-command-capture` (skip the shell-command hooks), `--uninstall` (see below), `--repo` (default `.`), `--harness` (agent harnesses to set up: `claude`, `codex`, `copilot`, `cursor`, or `none`; default all four; Codex reads `AGENTS.md`, so it gets only the end-of-task hook), `--no-stop-hook` (skip the end-of-task hook), `--domain` (team label stored with each record), `--adapter boundary|codex|boundary,codex|none` (`codex` also reads local Codex session files for token and cost figures), `--home` (tool location), `--publish`, `--no-agents-md`.
 
 Hooks run in the background and never block a commit or push. Failures are logged to `var/hook.log` inside the tool folder. If the network is down, records stay committed locally and go out with the next push.
 
@@ -319,7 +319,7 @@ APM only copies files, so it cannot install hooks. After `apm install`, ask the 
 
 ## Harnesses
 
-The note path does not depend on a particular agent: it is a command line call plus an instruction file, so any agent that can read repo instructions and run a shell command can use it. The installer writes the instructions where each tool looks (`--harness claude,copilot,cursor`, all by default; `none` writes only `AGENTS.md`).
+The note path does not depend on a particular agent: it is a command line call plus an instruction file, so any agent that can read repo instructions and run a shell command can use it. The installer writes the instructions where each tool looks (`--harness claude,codex,copilot,cursor`, all by default; `none` writes only `AGENTS.md`), and adds the same end-of-task hook to each harness that supports one.
 
 | Harness | Reads instructions from | Files notes with | Detected as | Extra signal | Tested |
 | --- | --- | --- | --- | --- | --- |
